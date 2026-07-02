@@ -1,4 +1,5 @@
 import matplotlib.pyplot as plt
+from matplotlib.collections import LineCollection
 import networkx as nx
 import numpy as np
 from noise import pnoise2 as perlin
@@ -31,8 +32,9 @@ def create_graph(rows, columns, frequency=0.3):
     for u, v in graph.edges:
         center = 0.5 * (pos[u] + pos[v])
         weight = 10 * (1 + perlin(*center))
-
         graph.edges[u, v]["center"] = center
+        if str(u) in "ST" or str(v) in "ST":
+            weight += 3
         graph.edges[u, v]["weight"] = weight
 
     edge_weights = [
@@ -53,7 +55,6 @@ def plot(graph, pos, edge_weights, cut):
         node_color="black",
     )
 
-
     edge_collection = nx.draw_networkx_edges(
         graph,
         pos,
@@ -66,23 +67,39 @@ def plot(graph, pos, edge_weights, cut):
         width=2.0,
     )
 
-    # Centers c_e of the cut edges.
-    cut_centers = np.array(
-        [graph.edges[u, v]["center"] for u, v in cut]
-    )
+    grid_edge_lengths = [
+        np.linalg.norm(pos[v] - pos[u])
+        for u, v in graph.edges
+        if isinstance(u, tuple) and isinstance(v, tuple)
+    ]
+    marker_length = 0.7 * min(grid_edge_lengths)
 
-    if len(cut_centers) > 0:
-        axis.scatter(
-            cut_centers[:, 0],
-            cut_centers[:, 1],
-            s=80,
-            facecolors="none",
-            edgecolors="lime",
-            linewidths=2.5,
+    cut_segments = []
+
+    for u, v in cut:
+        center = graph.edges[u, v]["center"]
+
+        direction = pos[v] - pos[u]
+        edge_length = np.linalg.norm(direction)
+
+        if edge_length == 0:
+            continue
+
+        direction /= edge_length
+        perpendicular = np.array([-direction[1], direction[0]])
+
+        offset = 0.5 * marker_length * perpendicular
+        cut_segments.append((center - offset, center + offset))
+
+    if cut_segments:
+        cut_collection = LineCollection(
+            cut_segments,
+            colors="black",
+            linewidths=3.0,
             zorder=10,
             label="minimum cut",
         )
-
+        axis.add_collection(cut_collection)
         axis.legend()
 
     colorbar = figure.colorbar(edge_collection, ax=axis, shrink=0.8)
